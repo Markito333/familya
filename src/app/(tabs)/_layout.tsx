@@ -29,11 +29,20 @@ export default function TabsLayout() {
         },
       }}>
       <Tabs.Screen
-        name="home"
+        name="inicio"
         options={{
           title: 'Inicio',
           tabBarIcon: ({ color, size }) => (
             <HeroIcon name="home" size={size} color={String(color)} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="home"
+        options={{
+          title: 'Resumen',
+          tabBarIcon: ({ color, size }) => (
+            <HeroIcon name="check-circle" size={size} color={String(color)} />
           ),
         }}
       />

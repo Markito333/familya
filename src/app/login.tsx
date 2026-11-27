@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
@@ -16,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { cardShadow, Palette, Radius } from '@/constants/theme';
+import { Palette, Radius } from '@/constants/theme';
 import { useAuth } from '@/providers/auth-provider';
 
 export default function LoginScreen() {
@@ -31,7 +30,7 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
 
   if (user) {
-    return <Redirect href="/home" />;
+    return <Redirect href="/inicio" />;
   }
 
   const handleSubmit = async () => {
@@ -51,14 +50,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={['#FBF7EF', '#F9F3E8', '#F5EDDF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0.6, y: 1 }}
-      style={styles.gradient}>
-      <View pointerEvents="none" style={styles.blobTop} />
-      <View pointerEvents="none" style={styles.blobBottom} />
-
+    <View style={styles.background}>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -67,14 +59,8 @@ export default function LoginScreen() {
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <View style={styles.logoWrap}>
-              <LinearGradient
-                colors={['#FBE2D8', '#F6CDBD']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.logo}>
-                <Ionicons name="home" size={34} color={Palette.coralDeep} />
-              </LinearGradient>
+            <View style={styles.logo}>
+              <Ionicons name="home-outline" size={24} color={Palette.text} />
             </View>
 
             <Text style={styles.title}>FamilApp</Text>
@@ -89,7 +75,7 @@ export default function LoginScreen() {
                 <Ionicons
                   name="person-outline"
                   size={18}
-                  color={focused === 'username' ? Palette.coralDeep : Palette.textMuted}
+                  color={focused === 'username' ? Palette.text : Palette.textMuted}
                 />
                 <TextInput
                   value={username}
@@ -97,7 +83,7 @@ export default function LoginScreen() {
                   onFocus={() => setFocused('username')}
                   onBlur={() => setFocused(null)}
                   placeholder="Tu usuario"
-                  placeholderTextColor="#B3AEC0"
+                  placeholderTextColor={Palette.placeholder}
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="username"
@@ -112,7 +98,7 @@ export default function LoginScreen() {
                 <Ionicons
                   name="lock-closed-outline"
                   size={18}
-                  color={focused === 'password' ? Palette.coralDeep : Palette.textMuted}
+                  color={focused === 'password' ? Palette.text : Palette.textMuted}
                 />
                 <TextInput
                   ref={passwordRef}
@@ -121,7 +107,7 @@ export default function LoginScreen() {
                   onFocus={() => setFocused('password')}
                   onBlur={() => setFocused(null)}
                   placeholder="Tu contraseña"
-                  placeholderTextColor="#B3AEC0"
+                  placeholderTextColor={Palette.placeholder}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -152,24 +138,18 @@ export default function LoginScreen() {
                 onPress={handleSubmit}
                 disabled={loading}
                 style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
-                <LinearGradient
-                  colors={['#F7B3A1', '#F0957F']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.buttonInner}>
-                  {loading ? (
-                    <ActivityIndicator color={Palette.coralInk} />
-                  ) : (
-                    <>
-                      <Text style={styles.buttonText}>Entrar</Text>
-                      <Ionicons name="arrow-forward" size={18} color={Palette.coralInk} />
-                    </>
-                  )}
-                </LinearGradient>
+                {loading ? (
+                  <ActivityIndicator color={Palette.white} />
+                ) : (
+                  <>
+                    <Text style={styles.buttonText}>Entrar</Text>
+                    <Ionicons name="arrow-forward" size={18} color={Palette.white} />
+                  </>
+                )}
               </Pressable>
 
               <View style={styles.demoBox}>
-                <Ionicons name="key-outline" size={15} color={Palette.sageStrong} />
+                <Ionicons name="key-outline" size={15} color={Palette.textMuted} />
                 <Text style={styles.demoText}>
                   Demo: usuario <Text style={styles.demoStrong}>user</Text> · contraseña{' '}
                   <Text style={styles.demoStrong}>user</Text>
@@ -185,39 +165,20 @@ export default function LoginScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: {
+  background: {
     flex: 1,
+    backgroundColor: Palette.canvas,
   },
   flex: {
     flex: 1,
   },
   safeArea: {
     flex: 1,
-  },
-  blobTop: {
-    position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: '#FBE3D9',
-    opacity: 0.8,
-    top: -80,
-    right: -60,
-  },
-  blobBottom: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: '#F1E9DA',
-    opacity: 0.6,
-    bottom: -110,
-    left: -80,
   },
   content: {
     flexGrow: 1,
@@ -227,21 +188,19 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     gap: 6,
   },
-  logoWrap: {
-    marginBottom: 10,
-  },
   logo: {
-    width: 74,
-    height: 74,
-    borderRadius: 24,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    ...cardShadow,
+    backgroundColor: Palette.field,
+    marginBottom: 12,
   },
   title: {
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.6,
+    fontSize: 30,
+    fontWeight: '600',
+    letterSpacing: -0.5,
     color: Palette.text,
     textAlign: 'center',
   },
@@ -249,28 +208,30 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Palette.textMuted,
     textAlign: 'center',
-    marginBottom: 22,
+    marginBottom: 24,
   },
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: Palette.surface,
+    backgroundColor: Palette.white,
     borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
     padding: 24,
-    ...cardShadow,
+    shadowColor: Palette.text,
+    shadowOpacity: 0.05,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   },
   cardTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '600',
     color: Palette.text,
   },
   cardSubtitle: {
     fontSize: 13,
     color: Palette.textMuted,
     marginTop: 4,
-    marginBottom: 20,
+    marginBottom: 24,
   },
   label: {
     fontSize: 12,
@@ -286,16 +247,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: Palette.surfaceMuted,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    backgroundColor: Palette.field,
     borderRadius: Radius.md,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     height: 52,
   },
   inputWrapFocused: {
-    borderColor: '#F3C3B2',
-    backgroundColor: '#FFFAF6',
+    backgroundColor: Palette.fieldFocused,
   },
   input: {
     flex: 1,
@@ -315,50 +273,48 @@ const styles = StyleSheet.create({
     color: Palette.danger,
   },
   button: {
-    marginTop: 22,
+    height: 52,
+    marginTop: 24,
     borderRadius: Radius.md,
-    overflow: 'hidden',
-  },
-  buttonPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.99 }],
-  },
-  buttonInner: {
-    height: 54,
+    backgroundColor: Palette.text,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
+  buttonPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
+  },
   buttonText: {
     fontSize: 16,
-    fontWeight: '700',
-    color: Palette.coralInk,
+    fontWeight: '600',
+    color: Palette.white,
   },
   demoBox: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: '#F5EFE4',
-    borderRadius: Radius.pill,
+    backgroundColor: Palette.field,
+    borderRadius: Radius.md,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    marginTop: 16,
+    marginTop: 18,
   },
   demoText: {
     fontSize: 12.5,
-    color: Palette.stoneStrong,
+    color: Palette.textMuted,
   },
   demoStrong: {
-    fontWeight: '700',
-    color: '#6B5346',
+    fontWeight: '600',
+    color: Palette.text,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 26,
+    marginTop: 24,
   },
   footerText: {
     fontSize: 12,
