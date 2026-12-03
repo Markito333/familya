@@ -1,11 +1,20 @@
 import { Redirect, Tabs } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { HeroIcon } from '@/components/hero-icon';
 import { Palette } from '@/constants/theme';
 import { useAuth } from '@/providers/auth-provider';
 
 export default function TabsLayout() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={Palette.coralDeep} />
+      </View>
+    );
+  }
 
   if (!user) {
     return <Redirect href="/login" />;
@@ -58,7 +67,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="expenses"
         options={{
-          title: 'Gastos',
+          title: 'Finanzas',
           tabBarIcon: ({ color, size }) => (
             <HeroIcon name="wallet" size={size} color={String(color)} />
           ),
@@ -85,3 +94,12 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Palette.background,
+  },
+});

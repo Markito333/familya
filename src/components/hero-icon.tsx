@@ -48,6 +48,10 @@ const heroPaths = {
 
 export type HeroIconName = keyof typeof heroPaths;
 
+export function isHeroIconName(value: string | null | undefined): value is HeroIconName {
+  return !!value && value in heroPaths;
+}
+
 type HeroIconProps = {
   name: HeroIconName;
   size?: number;

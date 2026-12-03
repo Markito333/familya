@@ -1,12 +1,86 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FormField } from '@/components/form-field';
+import { FormSheet } from '@/components/form-sheet';
+import { useToast } from '@/components/toast';
 import { cardShadow, Palette, Radius } from '@/constants/theme';
+import { updateDisplayName, updateFamilyName } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
 
+type EditMode = 'profile' | 'family' | null;
+
 export default function SettingsScreen() {
-  const { user, signOut } = useAuth();
+  const { user, family, profile, signOut, refresh } = useAuth();
+  const { showToast } = useToast();
+
+  const [editMode, setEditMode] = useState<EditMode>(null);
+  const [editValue, setEditValue] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const name = user?.username ?? 'Usuario';
+  const initial = name.charAt(0).toUpperCase();
+  const roleLabel = profile?.role === 'admin' ? 'Administrador' : 'Miembro';
+  const isAdmin = profile?.role === 'admin';
+
+  const openEdit = (mode: Exclude<EditMode, null>) => {
+    setEditMode(mode);
+    setEditValue(mode === 'profile' ? name : family?.name ?? '');
+    setEditError(null);
+  };
+
+  const handleSave = async () => {
+    if (!user || !profile || saving || !editMode) return;
+
+    const value = editValue.trim();
+
+    if (!value) {
+      setEditError('El nombre no puede estar vacío.');
+      return;
+    }
+    if (value.length > 80) {
+      setEditError('El nombre no puede superar 80 caracteres.');
+      return;
+    }
+    if (editMode === 'family' && !family) {
+      setEditError('No se encontró la familia.');
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      if (editMode === 'profile') {
+        await updateDisplayName(profile.id, value);
+        showToast('success', 'Nombre actualizado.');
+      } else if (family) {
+        await updateFamilyName(family.id, value);
+        showToast('success', 'Familia actualizada.');
+      }
+      await refresh();
+      setEditMode(null);
+    } catch (saveError) {
+      setEditError(
+        saveError instanceof Error ? saveError.message : 'No se pudo guardar el cambio.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    Alert.alert('Cerrar sesión', '¿Querés salir de tu cuenta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Salir',
+        style: 'destructive',
+        onPress: () => void signOut(),
+      },
+    ]);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -14,47 +88,67 @@ export default function SettingsScreen() {
         <Text style={styles.eyebrow}>TU CUENTA</Text>
         <Text style={styles.title}>Ajustes</Text>
 
-        <View style={styles.profileCard}>
+        <Pressable
+          onPress={() => openEdit('profile')}
+          style={({ pressed }) => [styles.profileCard, pressed && styles.signOutPressed]}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>U</Text>
+            <Text style={styles.avatarText}>{initial}</Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>{user?.username}</Text>
-            <Text style={styles.profileMeta}>Cuenta local de prueba</Text>
+            <Text style={styles.profileName}>{name}</Text>
+            <Text style={styles.profileMeta}>{user?.email ?? 'Cuenta familiar'}</Text>
           </View>
           <View style={styles.tag}>
-            <Text style={styles.tagText}>Demo</Text>
+            <Text style={styles.tagText}>{profile?.role === 'admin' ? 'Admin' : 'Miembro'}</Text>
           </View>
-        </View>
+          <Ionicons name="pencil" size={14} color={Palette.textMuted} />
+        </Pressable>
 
         <View style={styles.rows}>
-          <View style={styles.row}>
+          <Pressable
+            onPress={() => openEdit('family')}
+            disabled={!isAdmin}
+            style={({ pressed }) => [styles.row, pressed && isAdmin && styles.signOutPressed]}>
             <View style={[styles.rowIcon, { backgroundColor: Palette.sky }]}>
-              <Ionicons name="notifications-outline" size={17} color="#6C93B8" />
+              <Ionicons name="people-outline" size={17} color="#6C93B8" />
             </View>
-            <Text style={styles.rowLabel}>Notificaciones</Text>
-            <Text style={styles.rowValue}>Pronto</Text>
+            <Text style={styles.rowLabel}>Familia</Text>
+            <Text style={styles.rowValue}>{family?.name ?? 'Sin familia'}</Text>
+            {isAdmin ? (
+              <Ionicons name="pencil" size={14} color={Palette.textMuted} />
+            ) : null}
+          </Pressable>
+          <View style={styles.divider} />
+          <View style={styles.row}>
+            <View style={[styles.rowIcon, { backgroundColor: Palette.mint }]}>
+              <Ionicons name="person-outline" size={17} color={Palette.mintStrong} />
+            </View>
+            <Text style={styles.rowLabel}>Rol</Text>
+            <Text style={styles.rowValue}>{roleLabel}</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.row}>
             <View style={[styles.rowIcon, { backgroundColor: Palette.mint }]}>
-              <Ionicons name="cloud-offline-outline" size={17} color={Palette.mintStrong} />
+              <Ionicons name="cloud-done-outline" size={17} color={Palette.mintStrong} />
             </View>
             <Text style={styles.rowLabel}>Base de datos</Text>
-            <Text style={styles.rowValue}>Sin conectar</Text>
+            <View style={styles.statusPill}>
+              <View style={styles.statusDot} />
+              <Text style={styles.statusText}>Supabase</Text>
+            </View>
           </View>
         </View>
 
         <View style={styles.infoCard}>
           <Ionicons name="information-circle-outline" size={17} color={Palette.coralDeep} />
           <Text style={styles.infoText}>
-            Esta es una versión demo con datos locales. Pronto conectaremos Supabase para guardar
-            todo en la nube.
+            Tu cuenta está conectada a Supabase. Las tareas, gastos y miembros se guardan en la
+            nube y se comparten con toda tu familia.
           </Text>
         </View>
 
         <Pressable
-          onPress={signOut}
+          onPress={handleSignOut}
           style={({ pressed }) => [styles.signOut, pressed && styles.signOutPressed]}>
           <Ionicons name="log-out-outline" size={18} color={Palette.coralDeep} />
           <Text style={styles.signOutText}>Cerrar sesión</Text>
@@ -62,6 +156,26 @@ export default function SettingsScreen() {
 
         <Text style={styles.version}>FamilApp · v1.0.0</Text>
       </ScrollView>
+
+      <FormSheet
+        visible={!!editMode}
+        title={editMode === 'family' ? 'Nombre de la familia' : 'Tu nombre'}
+        onClose={() => setEditMode(null)}
+        onSubmit={handleSave}
+        submitting={saving}>
+        <FormField
+          label={editMode === 'family' ? 'Familia' : 'Nombre visible'}
+          value={editValue}
+          onChangeText={(value) => {
+            setEditValue(value);
+            setEditError(null);
+          }}
+          placeholder={editMode === 'family' ? 'Ej. Familia Pérez' : 'Ej. Ana'}
+          maxLength={80}
+          error={editError}
+          autoFocus
+        />
+      </FormSheet>
     </SafeAreaView>
   );
 }
@@ -94,10 +208,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: Palette.surface,
+    backgroundColor: '#FFFFFF',
     borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
     padding: 16,
     ...cardShadow,
   },
@@ -140,10 +252,8 @@ const styles = StyleSheet.create({
     color: Palette.stoneStrong,
   },
   rows: {
-    backgroundColor: Palette.surface,
+    backgroundColor: '#FFFFFF',
     borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Palette.border,
     paddingHorizontal: 16,
     marginTop: 20,
     ...cardShadow,
@@ -176,15 +286,34 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.border,
     marginLeft: 46,
   },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EDF7E6',
+    borderRadius: Radius.pill,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Palette.mintStrong,
+  },
+  statusText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Palette.mintStrong,
+  },
   infoCard: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: Palette.surfaceTint,
+    backgroundColor: '#FFFFFF',
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Palette.border,
     padding: 16,
     marginTop: 20,
+    ...cardShadow,
   },
   infoText: {
     flex: 1,
@@ -197,12 +326,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Palette.coralSoft,
+    backgroundColor: '#FFFFFF',
     borderRadius: Radius.md,
     height: 52,
     marginTop: 24,
-    borderWidth: 1.5,
-    borderColor: '#F6D3C6',
+    ...cardShadow,
   },
   signOutPressed: {
     opacity: 0.75,

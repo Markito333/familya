@@ -65,9 +65,9 @@ export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
 
 export const Palette = {
-  background: '#F7F2E8',
-  canvas: '#FAF8F3',
-  surface: '#FFFDF9',
+  background: '#F9F4EB',
+  canvas: '#F9F4EB',
+  surface: '#FFFFFF',
   surfaceMuted: '#F3EDE2',
   surfaceTint: '#FBF8F1',
   field: '#F2F2F0',
