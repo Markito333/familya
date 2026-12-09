@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,6 +44,14 @@ export default function NotesScreen() {
   const [pinned, setPinned] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredNotes = normalizedQuery
+    ? notes.filter((note) =>
+        `${note.title} ${note.body}`.toLowerCase().includes(normalizedQuery)
+      )
+    : notes;
 
   useEffect(() => {
     if (!familyId) return;
@@ -182,6 +191,17 @@ export default function NotesScreen() {
           </View>
         ) : null}
 
+        {!loading && familyId && notes.length > 0 ? (
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar en tus notas"
+            placeholderTextColor={Palette.placeholder}
+            style={styles.searchInput}
+            autoCorrect={false}
+          />
+        ) : null}
+
         {loading ? (
           <View style={styles.loadingBox}>
             <ActivityIndicator color={Palette.coralDeep} />
@@ -200,9 +220,15 @@ export default function NotesScreen() {
             actionLabel="Crear nota"
             onAction={openCreate}
           />
+        ) : filteredNotes.length === 0 ? (
+          <EmptyState
+            icon="search-outline"
+            title="Sin resultados"
+            message="Ninguna nota coincide con tu búsqueda."
+          />
         ) : (
           <View style={styles.list}>
-            {notes.map((note) => (
+            {filteredNotes.map((note) => (
               <Pressable
                 key={note.id}
                 onPress={() => openEdit(note)}
@@ -303,6 +329,17 @@ const styles = StyleSheet.create({
   loadingBox: {
     paddingVertical: 40,
     alignItems: 'center',
+  },
+  searchInput: {
+    height: 46,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: Palette.text,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Palette.border,
   },
   list: {
     gap: 12,

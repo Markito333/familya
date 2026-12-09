@@ -12,6 +12,7 @@ import type {
   Note,
   Profile,
   Recipe,
+  Role,
   ShoppingItem,
   Task,
   TaskStatus,
@@ -47,6 +48,18 @@ export async function updateDisplayName(profileId: string, displayName: string) 
     .eq('id', profileId);
 
   if (error) fail(error.message);
+}
+
+export async function updateMemberRole(profileId: string, role: Role) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ role })
+    .eq('id', profileId)
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as Profile;
 }
 
 export async function updateFamilyName(familyId: string, name: string) {
@@ -161,6 +174,32 @@ export async function createCategory(input: {
 
   if (error) fail(error.message);
   return data as ExpenseCategory;
+}
+
+export async function updateCategory(input: {
+  categoryId: string;
+  name: string;
+  icon: string;
+  color: string;
+}) {
+  const { data, error } = await supabase
+    .from('expense_categories')
+    .update({
+      name: input.name.trim(),
+      icon: input.icon,
+      color: input.color,
+    })
+    .eq('id', input.categoryId)
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as ExpenseCategory;
+}
+
+export async function deleteCategory(categoryId: string) {
+  const { error } = await supabase.from('expense_categories').delete().eq('id', categoryId);
+  if (error) fail(error.message);
 }
 
 // ---------------------------------------------------------------------------
@@ -301,6 +340,29 @@ export async function createIncome(input: {
   return data as Income;
 }
 
+export async function updateIncome(input: {
+  incomeId: string;
+  accountId: string | null;
+  description: string;
+  amount: number;
+  receivedAt: string;
+}) {
+  const { data, error } = await supabase
+    .from('incomes')
+    .update({
+      account_id: input.accountId,
+      description: input.description.trim(),
+      amount: input.amount,
+      received_at: input.receivedAt,
+    })
+    .eq('id', input.incomeId)
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as Income;
+}
+
 export async function deleteIncome(incomeId: string) {
   const { error } = await supabase.from('incomes').delete().eq('id', incomeId);
   if (error) fail(error.message);
@@ -339,6 +401,31 @@ export async function createFixedExpense(input: {
       amount: input.amount,
       day_of_month: input.dayOfMonth,
     })
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as FixedExpense;
+}
+
+export async function updateFixedExpense(input: {
+  fixedExpenseId: string;
+  accountId: string | null;
+  name: string;
+  amount: number;
+  dayOfMonth: number;
+  active: boolean;
+}) {
+  const { data, error } = await supabase
+    .from('fixed_expenses')
+    .update({
+      account_id: input.accountId,
+      name: input.name.trim(),
+      amount: input.amount,
+      day_of_month: input.dayOfMonth,
+      active: input.active,
+    })
+    .eq('id', input.fixedExpenseId)
     .select('*')
     .single();
 
@@ -412,6 +499,31 @@ export async function createExpense(input: {
   return data as Expense;
 }
 
+export async function updateExpense(input: {
+  expenseId: string;
+  accountId: string | null;
+  categoryId: string | null;
+  description: string;
+  amount: number;
+  spentAt: string;
+}) {
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({
+      account_id: input.accountId,
+      category_id: input.categoryId,
+      description: input.description.trim(),
+      amount: input.amount,
+      spent_at: input.spentAt,
+    })
+    .eq('id', input.expenseId)
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as Expense;
+}
+
 export async function deleteExpense(expenseId: string) {
   const { error } = await supabase.from('expenses').delete().eq('id', expenseId);
   if (error) fail(error.message);
@@ -464,6 +576,27 @@ export async function createCalendarEvent(input: {
       event_date: input.eventDate,
       event_time: input.eventTime,
     })
+    .select('*')
+    .single();
+
+  if (error) fail(error.message);
+  return data as CalendarEvent;
+}
+
+export async function updateCalendarEvent(input: {
+  eventId: string;
+  title: string;
+  eventDate: string;
+  eventTime: string;
+}) {
+  const { data, error } = await supabase
+    .from('calendar_events')
+    .update({
+      title: input.title.trim(),
+      event_date: input.eventDate,
+      event_time: input.eventTime,
+    })
+    .eq('id', input.eventId)
     .select('*')
     .single();
 

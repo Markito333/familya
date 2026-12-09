@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -11,8 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useToast } from '@/components/toast';
 import { cardShadow, Palette, Radius } from '@/constants/theme';
-import { getMembers } from '@/lib/api';
+import { getMembers, updateMemberRole } from '@/lib/api';
 import type { Profile } from '@/lib/types';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -26,11 +28,14 @@ function groupCode(code: string) {
 
 export default function FamilyScreen() {
   const { user, family, profile } = useAuth();
+  const { showToast } = useToast();
   const familyId = family?.id ?? null;
+  const isAdmin = profile?.role === 'admin';
 
   const [members, setMembers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(!!familyId);
   const [error, setError] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!familyId) return;
@@ -64,6 +69,41 @@ export default function FamilyScreen() {
     await Share.share({
       message: `Únete a nuestra familia "${family.name}" en FamilApp con el código ${family.invite_code}`,
     });
+  };
+
+  const handleRoleToggle = (member: Profile) => {
+    if (!isAdmin || member.id === user?.id || savingId) return;
+
+    const nextRole = member.role === 'admin' ? 'member' : 'admin';
+    const nextLabel = nextRole === 'admin' ? 'administrador' : 'miembro';
+
+    Alert.alert(
+      'Cambiar rol',
+      `¿Hacer ${nextLabel} a ${member.display_name}?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Cambiar',
+          onPress: async () => {
+            setSavingId(member.id);
+            try {
+              const updated = await updateMemberRole(member.id, nextRole);
+              setMembers((current) =>
+                current.map((item) => (item.id === updated.id ? updated : item))
+              );
+              showToast('success', 'Rol actualizado.');
+            } catch (roleError) {
+              showToast(
+                'error',
+                roleError instanceof Error ? roleError.message : 'No se pudo cambiar el rol.'
+              );
+            } finally {
+              setSavingId(null);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const memberCount = members.length;
@@ -127,7 +167,27 @@ export default function FamilyScreen() {
                     {roleLabel(member.role)}
                   </Text>
                 </View>
-                {member.role === 'admin' ? (
+                {isAdmin && !isMe ? (
+                  <Pressable
+                    onPress={() => handleRoleToggle(member)}
+                    disabled={savingId === member.id}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      member.role === 'admin' ? 'Hacer miembro' : 'Hacer administrador'
+                    }
+                    style={({ pressed }) => [styles.roleButton, pressed && styles.pressed]}>
+                    {savingId === member.id ? (
+                      <ActivityIndicator size="small" color={Palette.coralDeep} />
+                    ) : (
+                      <Ionicons
+                        name={member.role === 'admin' ? 'person-outline' : 'shield-outline'}
+                        size={18}
+                        color={Palette.coralDeep}
+                      />
+                    )}
+                  </Pressable>
+                ) : member.role === 'admin' ? (
                   <Ionicons name="shield-checkmark" size={20} color={Palette.mintStrong} />
                 ) : (
                   <Ionicons name="person-circle-outline" size={20} color={Palette.textMuted} />
@@ -319,6 +379,14 @@ const styles = StyleSheet.create({
   memberRole: {
     fontSize: 12,
     color: Palette.textMuted,
+  },
+  roleButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Palette.coralSoft,
   },
   inviteCard: {
     marginTop: 22,

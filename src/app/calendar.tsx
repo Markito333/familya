@@ -18,7 +18,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useToast } from '@/components/toast';
 import { Fonts, Palette } from '@/constants/theme';
-import { createCalendarEvent, deleteCalendarEvent, getMonthEvents } from '@/lib/api';
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  getMonthEvents,
+  updateCalendarEvent,
+} from '@/lib/api';
 import type { CalendarEvent } from '@/lib/types';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -58,6 +63,7 @@ export default function CalendarScreen() {
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('09:00');
   const [saving, setSaving] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -117,18 +123,31 @@ export default function CalendarScreen() {
   const selectedEvents = eventsByDay.get(selectedDay) ?? [];
   const isLoading = loading && !!familyId;
 
+  const resetForm = () => {
+    setEditingEvent(null);
+    setTitle('');
+    setTime('09:00');
+  };
+
   const changeMonth = (offset: number) => {
     const next = new Date(year, month + offset, 1);
     const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
     setViewDate(next);
     setSelectedDay((day) => Math.min(day, maxDay));
+    resetForm();
     setSheetOpen(false);
   };
 
   const openDay = (day: number) => {
     setSelectedDay(day);
-    setTitle('');
-    setTime('09:00');
+    resetForm();
+    setSheetOpen(true);
+  };
+
+  const openEditEvent = (event: CalendarEvent) => {
+    setEditingEvent(event);
+    setTitle(event.title);
+    setTime(event.event_time.slice(0, 5));
     setSheetOpen(true);
   };
 
@@ -153,26 +172,47 @@ export default function CalendarScreen() {
 
     setSaving(true);
     try {
-      const created = await createCalendarEvent({
-        familyId,
-        userId: user.id,
-        title: cleanTitle,
-        eventDate: selectedDate,
-        eventTime: `${time}:00`,
-      });
+      if (editingEvent) {
+        const updated = await updateCalendarEvent({
+          eventId: editingEvent.id,
+          title: cleanTitle,
+          eventDate: editingEvent.event_date,
+          eventTime: `${time}:00`,
+        });
 
-      setEvents((current) =>
-        [...current, created].sort((a, b) =>
-          `${a.event_date} ${a.event_time}`.localeCompare(`${b.event_date} ${b.event_time}`)
-        )
-      );
-      setTitle('');
-      setError(null);
-      showToast('success', 'Evento agregado.');
+        setEvents((current) =>
+          current
+            .map((item) => (item.id === updated.id ? updated : item))
+            .sort((a, b) =>
+              `${a.event_date} ${a.event_time}`.localeCompare(`${b.event_date} ${b.event_time}`)
+            )
+        );
+        resetForm();
+        setSheetOpen(false);
+        setError(null);
+        showToast('success', 'Evento actualizado.');
+      } else {
+        const created = await createCalendarEvent({
+          familyId,
+          userId: user.id,
+          title: cleanTitle,
+          eventDate: selectedDate,
+          eventTime: `${time}:00`,
+        });
+
+        setEvents((current) =>
+          [...current, created].sort((a, b) =>
+            `${a.event_date} ${a.event_time}`.localeCompare(`${b.event_date} ${b.event_time}`)
+          )
+        );
+        setTitle('');
+        setError(null);
+        showToast('success', 'Evento agregado.');
+      }
     } catch (createError) {
       showToast(
         'error',
-        createError instanceof Error ? createError.message : 'No se pudo crear el evento.'
+        createError instanceof Error ? createError.message : 'No se pudo guardar el evento.'
       );
     } finally {
       setSaving(false);
@@ -345,6 +385,13 @@ export default function CalendarScreen() {
                     </Text>
                     <Pressable
                       hitSlop={8}
+                      onPress={() => openEditEvent(event)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Editar ${event.title}`}>
+                      <Ionicons name="create-outline" size={16} color={Palette.textMuted} />
+                    </Pressable>
+                    <Pressable
+                      hitSlop={8}
                       onPress={() => handleDelete(event)}
                       accessibilityRole="button"
                       accessibilityLabel={`Eliminar ${event.title}`}>
@@ -358,7 +405,16 @@ export default function CalendarScreen() {
             </ScrollView>
 
             <View style={styles.form}>
-              <Text style={styles.formLabel}>Nuevo evento</Text>
+              <View style={styles.formHeader}>
+                <Text style={styles.formLabel}>
+                  {editingEvent ? 'Editar evento' : 'Nuevo evento'}
+                </Text>
+                {editingEvent ? (
+                  <Pressable onPress={resetForm} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.cancelEdit}>Cancelar edición</Text>
+                  </Pressable>
+                ) : null}
+              </View>
               <TextInput
                 value={title}
                 onChangeText={setTitle}
@@ -395,8 +451,14 @@ export default function CalendarScreen() {
                     <ActivityIndicator size="small" color={Palette.white} />
                   ) : (
                     <>
-                      <Ionicons name="add" size={19} color={Palette.white} />
-                      <Text style={styles.addButtonText}>Agregar</Text>
+                      <Ionicons
+                        name={editingEvent ? 'checkmark' : 'add'}
+                        size={19}
+                        color={Palette.white}
+                      />
+                      <Text style={styles.addButtonText}>
+                        {editingEvent ? 'Guardar' : 'Agregar'}
+                      </Text>
                     </>
                   )}
                 </Pressable>
@@ -648,12 +710,22 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 2,
   },
+  formHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   formLabel: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.8,
     color: Palette.textMuted,
     textTransform: 'uppercase',
+  },
+  cancelEdit: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Palette.coralDeep,
   },
   input: {
     height: 44,

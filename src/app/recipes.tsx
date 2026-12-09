@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,6 +44,16 @@ export default function RecipesScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<RecipeErrors>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredRecipes = normalizedQuery
+    ? recipes.filter((recipe) =>
+        `${recipe.title} ${recipe.description ?? ''} ${recipe.ingredients}`
+          .toLowerCase()
+          .includes(normalizedQuery)
+      )
+    : recipes;
 
   useEffect(() => {
     if (!familyId) return;
@@ -217,6 +228,17 @@ export default function RecipesScreen() {
           </View>
         ) : null}
 
+        {!loading && familyId && recipes.length > 0 ? (
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar por nombre o ingrediente"
+            placeholderTextColor={Palette.placeholder}
+            style={styles.searchInput}
+            autoCorrect={false}
+          />
+        ) : null}
+
         {loading ? (
           <View style={styles.loadingBox}>
             <ActivityIndicator color={Palette.coralDeep} />
@@ -235,9 +257,15 @@ export default function RecipesScreen() {
             actionLabel="Crear receta"
             onAction={openCreate}
           />
+        ) : filteredRecipes.length === 0 ? (
+          <EmptyState
+            icon="search-outline"
+            title="Sin resultados"
+            message="Ninguna receta coincide con tu búsqueda."
+          />
         ) : (
           <View style={styles.list}>
-            {recipes.map((recipe) => {
+            {filteredRecipes.map((recipe) => {
               const expanded = expandedId === recipe.id;
 
               return (
@@ -398,6 +426,17 @@ const styles = StyleSheet.create({
   loadingBox: {
     paddingVertical: 40,
     alignItems: 'center',
+  },
+  searchInput: {
+    height: 46,
+    borderRadius: Radius.md,
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    color: Palette.text,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Palette.border,
   },
   list: {
     gap: 12,

@@ -68,6 +68,10 @@ export default function HealthScreen() {
   const [formError, setFormError] = useState<{ title?: string; date?: string; notes?: string }>(
     {}
   );
+  const [filter, setFilter] = useState<HealthKind | 'all'>('all');
+
+  const filteredRecords =
+    filter === 'all' ? records : records.filter((record) => record.kind === filter);
 
   useEffect(() => {
     if (!familyId) return;
@@ -229,6 +233,35 @@ export default function HealthScreen() {
           </View>
         ) : null}
 
+        {!loading && familyId && records.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}>
+            <Pressable
+              onPress={() => setFilter('all')}
+              style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}>
+              <Text
+                style={[styles.filterText, filter === 'all' && styles.filterTextActive]}>
+                Todos
+              </Text>
+            </Pressable>
+            {kinds.map((item) => {
+              const active = filter === item.value;
+              return (
+                <Pressable
+                  key={item.value}
+                  onPress={() => setFilter(item.value)}
+                  style={[styles.filterChip, active && styles.filterChipActive]}>
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
         {loading ? (
           <View style={styles.loadingBox}>
             <ActivityIndicator color={Palette.coralDeep} />
@@ -247,9 +280,15 @@ export default function HealthScreen() {
             actionLabel="Agregar registro"
             onAction={openCreate}
           />
+        ) : filteredRecords.length === 0 ? (
+          <EmptyState
+            icon="funnel-outline"
+            title="Sin resultados"
+            message="No hay registros de este tipo."
+          />
         ) : (
           <View style={styles.list}>
-            {records.map((record) => {
+            {filteredRecords.map((record) => {
               const config = kindMap[record.kind];
               const member = record.member_id ? membersById.get(record.member_id) : null;
 
@@ -421,6 +460,30 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: 12,
+  },
+  filterRow: {
+    gap: 8,
+    paddingBottom: 14,
+  },
+  filterChip: {
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: Palette.border,
+  },
+  filterChipActive: {
+    backgroundColor: Palette.coralDeep,
+    borderColor: Palette.coralDeep,
+  },
+  filterText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.textMuted,
+  },
+  filterTextActive: {
+    color: Palette.white,
   },
   recordCard: {
     gap: 9,

@@ -19,23 +19,30 @@ import { useToast } from '@/components/toast';
 import { cardShadow, Palette, Radius } from '@/constants/theme';
 import {
   createAccount,
+  createCategory,
   createExpense,
   createFixedExpense,
   createIncome,
   deleteAccount,
+  deleteCategory,
   deleteExpense,
   deleteFixedExpense,
   deleteIncome,
   getAllExpenses,
   getAccounts,
+  getCategories,
   getFixedExpenses,
   getIncomes,
   monthRange,
   updateAccount,
+  updateExpense,
+  updateFixedExpense,
+  updateIncome,
   updateUsdRate,
 } from '@/lib/api';
 import { money, parseAmount, todayISO } from '@/lib/format';
-import type { Account, Expense, FixedExpense, Income } from '@/lib/types';
+import type { Account, Expense, ExpenseCategory, FixedExpense, Income } from '@/lib/types';
+import { isValidISODate } from '@/lib/validation';
 import { useAuth } from '@/providers/auth-provider';
 
 const ACCOUNT_ICONS: { name: HeroIconName; label: string }[] = [
@@ -48,6 +55,8 @@ const ACCOUNT_ICONS: { name: HeroIconName; label: string }[] = [
 
 const ACCOUNT_COLORS = ['#B8E6D0', '#B7D9F5', '#F6DDB0', '#D8CBF5', '#F5C6D3', '#BFE8E3'];
 
+const CATEGORY_COLORS = ['#4FB3A6', '#E8A33D', '#6C8BE0', '#D96C8A', '#8C7BD6', '#58A86B'];
+
 const iconFor = (value: string | null | undefined): HeroIconName =>
   isHeroIconName(value) ? value : 'wallet';
 
@@ -58,6 +67,11 @@ const cup = (value: number) =>
   `${value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} CUP`;
 
 type Mode = 'accounts' | 'income' | 'fixed' | 'expense';
+
+type EditingMovement =
+  | { type: 'income'; item: Income }
+  | { type: 'fixed'; item: FixedExpense }
+  | { type: 'expense'; item: Expense };
 
 const MODES: { key: Mode; label: string }[] = [
   { key: 'accounts', label: 'Cuentas' },
@@ -72,14 +86,16 @@ const monthLabel = (() => {
 })();
 
 export default function FinanceScreen() {
-  const { user, family, refresh } = useAuth();
+  const { user, family, profile, refresh } = useAuth();
   const { showToast } = useToast();
   const familyId = user?.familyId ?? null;
+  const isAdmin = profile?.role === 'admin';
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(!!familyId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +116,7 @@ export default function FinanceScreen() {
 
   const [incomeDescription, setIncomeDescription] = useState('');
   const [incomeAmount, setIncomeAmount] = useState('');
+  const [incomeDate, setIncomeDate] = useState(todayISO());
 
   const [fixedName, setFixedName] = useState('');
   const [fixedAmount, setFixedAmount] = useState('');
@@ -107,6 +124,21 @@ export default function FinanceScreen() {
 
   const [expenseDescription, setExpenseDescription] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseDate, setExpenseDate] = useState(todayISO());
+  const [expenseCategoryId, setExpenseCategoryId] = useState<string | null>(null);
+
+  const [editingMovement, setEditingMovement] = useState<EditingMovement | null>(null);
+  const [movementDescription, setMovementDescription] = useState('');
+  const [movementAmount, setMovementAmount] = useState('');
+  const [movementDate, setMovementDate] = useState(todayISO());
+  const [movementDay, setMovementDay] = useState('1');
+  const [movementActive, setMovementActive] = useState(true);
+  const [movementCategoryId, setMovementCategoryId] = useState<string | null>(null);
+  const [movementAccountId, setMovementAccountId] = useState<string | null>(null);
+
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
 
   const [accountId, setAccountId] = useState<string | null>(null);
 
@@ -117,17 +149,20 @@ export default function FinanceScreen() {
 
     (async () => {
       try {
-        const [nextAccounts, nextIncomes, nextFixed, nextExpenses] = await Promise.all([
-          getAccounts(familyId),
-          getIncomes(familyId),
-          getFixedExpenses(familyId),
-          getAllExpenses(familyId),
-        ]);
+        const [nextAccounts, nextIncomes, nextFixed, nextExpenses, nextCategories] =
+          await Promise.all([
+            getAccounts(familyId),
+            getIncomes(familyId),
+            getFixedExpenses(familyId),
+            getAllExpenses(familyId),
+            getCategories(familyId),
+          ]);
         if (cancelled) return;
         setAccounts(nextAccounts);
         setIncomes(nextIncomes);
         setFixedExpenses(nextFixed);
         setExpenses(nextExpenses);
+        setCategories(nextCategories);
         setAccountId((current) => current ?? nextAccounts[0]?.id ?? null);
         setError(null);
       } catch (loadError) {
@@ -200,6 +235,14 @@ export default function FinanceScreen() {
     for (const account of accounts) map.set(account.id, account);
     return map;
   }, [accounts]);
+
+  const categoriesById = useMemo(() => {
+    const map = new Map<string, ExpenseCategory>();
+    for (const category of categories) map.set(category.id, category);
+    return map;
+  }, [categories]);
+
+  const balancePool = (id: string | null) => (id ? (balances.get(id) ?? 0) : totalBalance);
 
   const handleAddAccount = async () => {
     const name = accountName.trim();
@@ -304,6 +347,11 @@ export default function FinanceScreen() {
       showToast('warning', 'Ingresa un monto válido.');
       return;
     }
+    const receivedAt = incomeDate.trim();
+    if (!isValidISODate(receivedAt)) {
+      showToast('warning', 'Usa una fecha válida con formato AAAA-MM-DD.');
+      return;
+    }
     if (!familyId || !user) return;
 
     setSubmitting(true);
@@ -315,11 +363,12 @@ export default function FinanceScreen() {
         accountId,
         description,
         amount,
-        receivedAt: todayISO(),
+        receivedAt,
       });
       setIncomes((previous) => [income, ...previous]);
       setIncomeDescription('');
       setIncomeAmount('');
+      setIncomeDate(todayISO());
       showToast('success', 'Entrada registrada.');
     } catch (addError) {
       showToast('error', addError instanceof Error ? addError.message : 'No se pudo guardar la entrada.');
@@ -382,6 +431,11 @@ export default function FinanceScreen() {
       showToast('warning', 'Ingresa un monto válido.');
       return;
     }
+    const spentAt = expenseDate.trim();
+    if (!isValidISODate(spentAt)) {
+      showToast('warning', 'Usa una fecha válida con formato AAAA-MM-DD.');
+      return;
+    }
 
     const available = accountId ? (balances.get(accountId) ?? 0) : totalBalance;
     if (amount > available) {
@@ -397,19 +451,228 @@ export default function FinanceScreen() {
         familyId,
         userId: user.id,
         accountId,
+        categoryId: expenseCategoryId,
         description,
         amount,
-        spentAt: todayISO(),
+        spentAt,
       });
       setExpenses((previous) => [expense, ...previous]);
       setExpenseDescription('');
       setExpenseAmount('');
+      setExpenseDate(todayISO());
+      setExpenseCategoryId(null);
       showToast('success', 'Gasto registrado.');
     } catch (addError) {
       showToast('error', addError instanceof Error ? addError.message : 'No se pudo guardar el gasto.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const openEditMovement = (movement: EditingMovement) => {
+    setEditingMovement(movement);
+    setMovementAccountId(movement.item.account_id);
+    setMovementAmount(String(Number(movement.item.amount)));
+
+    if (movement.type === 'income') {
+      setMovementDescription(movement.item.description);
+      setMovementDate(movement.item.received_at);
+    } else if (movement.type === 'fixed') {
+      setMovementDescription(movement.item.name);
+      setMovementDay(String(movement.item.day_of_month));
+      setMovementActive(movement.item.active);
+    } else {
+      setMovementDescription(movement.item.description);
+      setMovementDate(movement.item.spent_at);
+      setMovementCategoryId(movement.item.category_id);
+    }
+  };
+
+  const closeEditMovement = () => {
+    setEditingMovement(null);
+  };
+
+  const handleSaveMovement = async () => {
+    if (!editingMovement) return;
+
+    const description = movementDescription.trim();
+    const amount = parseAmount(movementAmount);
+
+    if (!description) {
+      showToast('warning', 'Escribe una descripción.');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showToast('warning', 'Ingresa un monto válido.');
+      return;
+    }
+
+    const oldAmount = Number(editingMovement.item.amount);
+    const pool = balancePool(movementAccountId);
+
+    if (editingMovement.type === 'income') {
+      const date = movementDate.trim();
+      if (!isValidISODate(date)) {
+        showToast('warning', 'Usa una fecha válida con formato AAAA-MM-DD.');
+        return;
+      }
+
+      if (movementAccountId === editingMovement.item.account_id) {
+        if (pool + amount - oldAmount < 0) {
+          showToast('warning', 'La cuenta quedaría en negativo con ese cambio.');
+          return;
+        }
+      } else if (editingMovement.item.account_id) {
+        const originPool = balancePool(editingMovement.item.account_id);
+        if (originPool - oldAmount < 0) {
+          showToast('warning', 'La cuenta de origen quedaría en negativo.');
+          return;
+        }
+      }
+
+      setSubmitting(true);
+      showToast('loading', 'Guardando cambios...');
+      try {
+        const updated = await updateIncome({
+          incomeId: editingMovement.item.id,
+          accountId: movementAccountId,
+          description,
+          amount,
+          receivedAt: date,
+        });
+        setIncomes((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item))
+        );
+        closeEditMovement();
+        showToast('success', 'Entrada actualizada.');
+      } catch (saveError) {
+        showToast('error', saveError instanceof Error ? saveError.message : 'No se pudo actualizar.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (editingMovement.type === 'fixed') {
+      const day = Number(movementDay);
+      if (!Number.isInteger(day) || day < 1 || day > 31) {
+        showToast('warning', 'El día debe estar entre 1 y 31.');
+        return;
+      }
+
+      setSubmitting(true);
+      showToast('loading', 'Guardando cambios...');
+      try {
+        const updated = await updateFixedExpense({
+          fixedExpenseId: editingMovement.item.id,
+          accountId: movementAccountId,
+          name: description,
+          amount,
+          dayOfMonth: day,
+          active: movementActive,
+        });
+        setFixedExpenses((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item))
+        );
+        closeEditMovement();
+        showToast('success', 'Gasto fijo actualizado.');
+      } catch (saveError) {
+        showToast('error', saveError instanceof Error ? saveError.message : 'No se pudo actualizar.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const date = movementDate.trim();
+    if (!isValidISODate(date)) {
+      showToast('warning', 'Usa una fecha válida con formato AAAA-MM-DD.');
+      return;
+    }
+
+    const sameAccount = movementAccountId === editingMovement.item.account_id;
+    const projected = sameAccount
+      ? pool + oldAmount - amount
+      : movementAccountId === null
+        ? totalBalance + oldAmount - amount
+        : pool - amount;
+
+    if (projected < 0) {
+      showToast('warning', 'El gasto dejaría la cuenta en negativo.');
+      return;
+    }
+
+    setSubmitting(true);
+    showToast('loading', 'Guardando cambios...');
+    try {
+      const updated = await updateExpense({
+        expenseId: editingMovement.item.id,
+        accountId: movementAccountId,
+        categoryId: movementCategoryId,
+        description,
+        amount,
+        spentAt: date,
+      });
+      setExpenses((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      closeEditMovement();
+      showToast('success', 'Gasto actualizado.');
+    } catch (saveError) {
+      showToast('error', saveError instanceof Error ? saveError.message : 'No se pudo actualizar.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const categoryLabel = (id: string | null) => {
+    if (!id) return null;
+    return categoriesById.get(id)?.name ?? null;
+  };
+
+  const handleAddCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) {
+      showToast('warning', 'Escribe un nombre para la categoría.');
+      return;
+    }
+    if (name.length > 40) {
+      showToast('warning', 'El nombre no puede superar 40 caracteres.');
+      return;
+    }
+    if (!familyId) return;
+
+    setSavingCategory(true);
+    try {
+      const category = await createCategory({
+        familyId,
+        name,
+        icon: 'pricetag',
+        color: CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length],
+      });
+      setCategories((current) => [...current, category]);
+      setNewCategoryName('');
+      showToast('success', 'Categoría creada.');
+    } catch (categoryError) {
+      showToast(
+        'error',
+        categoryError instanceof Error ? categoryError.message : 'No se pudo crear la categoría.'
+      );
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = (category: ExpenseCategory) => {
+    confirmDelete(
+      'Eliminar categoría',
+      `¿Eliminar "${category.name}"? Los gastos quedarán sin categoría.`,
+      async () => {
+        await deleteCategory(category.id);
+        setCategories((current) => current.filter((item) => item.id !== category.id));
+        setExpenseCategoryId((current) => (current === category.id ? null : current));
+        setMovementCategoryId((current) => (current === category.id ? null : current));
+      },
+      'Categoría eliminada.'
+    );
   };
 
   const handleSaveRate = async () => {
@@ -683,14 +946,23 @@ export default function FinanceScreen() {
                 placeholderTextColor={Palette.placeholder}
                 style={styles.input}
               />
-              <TextInput
-                value={incomeAmount}
-                onChangeText={setIncomeAmount}
-                placeholder="Monto"
-                placeholderTextColor={Palette.placeholder}
-                keyboardType="decimal-pad"
-                style={styles.input}
-              />
+              <View style={styles.formRow}>
+                <TextInput
+                  value={incomeAmount}
+                  onChangeText={setIncomeAmount}
+                  placeholder="Monto"
+                  placeholderTextColor={Palette.placeholder}
+                  keyboardType="decimal-pad"
+                  style={[styles.input, styles.flex]}
+                />
+                <TextInput
+                  value={incomeDate}
+                  onChangeText={setIncomeDate}
+                  placeholder="AAAA-MM-DD"
+                  placeholderTextColor={Palette.placeholder}
+                  style={[styles.input, styles.dateInput]}
+                />
+              </View>
               {accounts.length > 0 ? (
                 <AccountPicker
                   accounts={accounts}
@@ -769,20 +1041,44 @@ export default function FinanceScreen() {
                 placeholderTextColor={Palette.placeholder}
                 style={styles.input}
               />
-              <TextInput
-                value={expenseAmount}
-                onChangeText={setExpenseAmount}
-                placeholder="Monto"
-                placeholderTextColor={Palette.placeholder}
-                keyboardType="decimal-pad"
-                style={styles.input}
-              />
+              <View style={styles.formRow}>
+                <TextInput
+                  value={expenseAmount}
+                  onChangeText={setExpenseAmount}
+                  placeholder="Monto"
+                  placeholderTextColor={Palette.placeholder}
+                  keyboardType="decimal-pad"
+                  style={[styles.input, styles.flex]}
+                />
+                <TextInput
+                  value={expenseDate}
+                  onChangeText={setExpenseDate}
+                  placeholder="AAAA-MM-DD"
+                  placeholderTextColor={Palette.placeholder}
+                  style={[styles.input, styles.dateInput]}
+                />
+              </View>
               {accounts.length > 0 ? (
                 <AccountPicker
                   accounts={accounts}
                   selected={accountId}
                   onSelect={setAccountId}
                 />
+              ) : null}
+              {categories.length > 0 ? (
+                <CategoryPicker
+                  categories={categories}
+                  selected={expenseCategoryId}
+                  onSelect={setExpenseCategoryId}
+                />
+              ) : null}
+              {isAdmin ? (
+                <Pressable
+                  onPress={() => setCategoryOpen(true)}
+                  style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}>
+                  <Ionicons name="pricetags-outline" size={15} color={Palette.textMuted} />
+                  <Text style={styles.linkButtonText}>Administrar categorías</Text>
+                </Pressable>
               ) : null}
               <Pressable
                 onPress={handleAddExpense}
@@ -874,6 +1170,11 @@ export default function FinanceScreen() {
                   </Text>
                   <Pressable
                     hitSlop={8}
+                    onPress={() => openEditMovement({ type: 'income', item: income })}>
+                    <Ionicons name="create-outline" size={16} color={Palette.textMuted} />
+                  </Pressable>
+                  <Pressable
+                    hitSlop={8}
                     onPress={() => {
                       const available = income.account_id
                         ? (balances.get(income.account_id) ?? 0)
@@ -915,9 +1216,15 @@ export default function FinanceScreen() {
                     <Text style={styles.rowTitle}>{fixed.name}</Text>
                     <Text style={styles.rowMeta}>
                       Día {fixed.day_of_month} · {accountLabel(fixed.account_id)}
+                      {fixed.active ? '' : ' · Inactivo'}
                     </Text>
                   </View>
                   <Text style={styles.rowAmount}>{money(Number(fixed.amount))}</Text>
+                  <Pressable
+                    hitSlop={8}
+                    onPress={() => openEditMovement({ type: 'fixed', item: fixed })}>
+                    <Ionicons name="create-outline" size={16} color={Palette.textMuted} />
+                  </Pressable>
                   <Pressable
                     hitSlop={8}
                     onPress={() =>
@@ -953,11 +1260,19 @@ export default function FinanceScreen() {
                     <Text style={styles.rowTitle}>{expense.description}</Text>
                     <Text style={styles.rowMeta}>
                       {formatDate(expense.spent_at)} · {accountLabel(expense.account_id)}
+                      {categoryLabel(expense.category_id)
+                        ? ` · ${categoryLabel(expense.category_id)}`
+                        : ''}
                     </Text>
                   </View>
                   <Text style={[styles.rowAmount, { color: '#EF4444' }]}>
                     {money(Number(expense.amount))}
                   </Text>
+                  <Pressable
+                    hitSlop={8}
+                    onPress={() => openEditMovement({ type: 'expense', item: expense })}>
+                    <Ionicons name="create-outline" size={16} color={Palette.textMuted} />
+                  </Pressable>
                   <Pressable
                     hitSlop={8}
                     onPress={() =>
@@ -1045,6 +1360,167 @@ export default function FinanceScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={!!editingMovement}
+        transparent
+        animationType="fade"
+        onRequestClose={closeEditMovement}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              {editingMovement?.type === 'income'
+                ? 'Editar entrada'
+                : editingMovement?.type === 'fixed'
+                  ? 'Editar gasto fijo'
+                  : 'Editar gasto'}
+            </Text>
+            <TextInput
+              value={movementDescription}
+              onChangeText={setMovementDescription}
+              placeholder={
+                editingMovement?.type === 'fixed' ? 'Nombre del gasto fijo' : 'Descripción'
+              }
+              placeholderTextColor={Palette.placeholder}
+              style={styles.input}
+            />
+            <View style={styles.formRow}>
+              <TextInput
+                value={movementAmount}
+                onChangeText={setMovementAmount}
+                placeholder="Monto"
+                placeholderTextColor={Palette.placeholder}
+                keyboardType="decimal-pad"
+                style={[styles.input, styles.flex]}
+              />
+              {editingMovement?.type === 'fixed' ? (
+                <TextInput
+                  value={movementDay}
+                  onChangeText={setMovementDay}
+                  placeholder="Día"
+                  placeholderTextColor={Palette.placeholder}
+                  keyboardType="number-pad"
+                  style={[styles.input, styles.dayInput]}
+                />
+              ) : (
+                <TextInput
+                  value={movementDate}
+                  onChangeText={setMovementDate}
+                  placeholder="AAAA-MM-DD"
+                  placeholderTextColor={Palette.placeholder}
+                  style={[styles.input, styles.dateInput]}
+                />
+              )}
+            </View>
+
+            {accounts.length > 0 ? (
+              <AccountPicker
+                accounts={accounts}
+                selected={movementAccountId}
+                onSelect={setMovementAccountId}
+              />
+            ) : null}
+
+            {editingMovement?.type === 'expense' && categories.length > 0 ? (
+              <CategoryPicker
+                categories={categories}
+                selected={movementCategoryId}
+                onSelect={setMovementCategoryId}
+              />
+            ) : null}
+
+            {editingMovement?.type === 'fixed' ? (
+              <Pressable
+                onPress={() => setMovementActive((current) => !current)}
+                style={styles.toggleRow}>
+                <View style={[styles.toggle, movementActive && styles.toggleActive]}>
+                  <View style={[styles.toggleKnob, movementActive && styles.toggleKnobActive]} />
+                </View>
+                <Text style={styles.toggleLabel}>
+                  {movementActive ? 'Gasto fijo activo' : 'Gasto fijo inactivo'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={closeEditMovement}
+                style={({ pressed }) => [styles.modalCancel, pressed && styles.pressed]}>
+                <Text style={styles.modalCancelText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSaveMovement}
+                disabled={submitting}
+                style={({ pressed }) => [styles.modalSave, pressed && styles.pressed]}>
+                {submitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>Guardar</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={categoryOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCategoryOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Categorías de gasto</Text>
+            <View style={styles.formRow}>
+              <TextInput
+                value={newCategoryName}
+                onChangeText={setNewCategoryName}
+                placeholder="Nueva categoría"
+                placeholderTextColor={Palette.placeholder}
+                style={[styles.input, styles.flex]}
+                maxLength={40}
+              />
+              <Pressable
+                onPress={handleAddCategory}
+                disabled={savingCategory}
+                style={({ pressed }) => [styles.rateButton, pressed && styles.pressed]}>
+                {savingCategory ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.rateButtonText}>Añadir</Text>
+                )}
+              </Pressable>
+            </View>
+
+            <ScrollView style={styles.categoryList} showsVerticalScrollIndicator={false}>
+              {categories.length === 0 ? (
+                <Text style={styles.emptyText}>Todavía no hay categorías.</Text>
+              ) : (
+                categories.map((category) => (
+                  <View key={category.id} style={styles.categoryRow}>
+                    <View
+                      style={[
+                        styles.chipDot,
+                        { backgroundColor: category.color ?? Palette.mintBright },
+                      ]}
+                    />
+                    <Text style={styles.categoryName}>{category.name}</Text>
+                    <Pressable hitSlop={8} onPress={() => handleDeleteCategory(category)}>
+                      <Ionicons name="trash-outline" size={16} color={Palette.textMuted} />
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+
+            <Pressable
+              onPress={() => setCategoryOpen(false)}
+              style={({ pressed }) => [styles.modalCancel, pressed && styles.pressed]}>
+              <Text style={styles.modalCancelText}>Cerrar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1076,6 +1552,45 @@ function AccountPicker({ accounts, selected, onSelect }: AccountPickerProps) {
               style={[styles.chip, active && styles.chipActive]}>
               <View style={[styles.chipDot, { backgroundColor: account.color }]} />
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{account.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+type CategoryPickerProps = {
+  categories: ExpenseCategory[];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+};
+
+function CategoryPicker({ categories, selected, onSelect }: CategoryPickerProps) {
+  return (
+    <View>
+      <Text style={styles.pickerLabel}>Categoría</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <Pressable
+          onPress={() => onSelect(null)}
+          style={[styles.chip, selected === null && styles.chipActive]}>
+          <Text style={[styles.chipText, selected === null && styles.chipTextActive]}>
+            Sin categoría
+          </Text>
+        </Pressable>
+        {categories.map((category) => {
+          const active = selected === category.id;
+          return (
+            <Pressable
+              key={category.id}
+              onPress={() => onSelect(category.id)}
+              style={[styles.chip, active && styles.chipActive]}>
+              <View
+                style={[styles.chipDot, { backgroundColor: category.color ?? Palette.mintBright }]}
+              />
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {category.name}
+              </Text>
             </Pressable>
           );
         })}
@@ -1358,6 +1873,68 @@ const styles = StyleSheet.create({
   },
   dayInput: {
     width: 90,
+  },
+  dateInput: {
+    width: 130,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 4,
+  },
+  toggle: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    padding: 3,
+    backgroundColor: Palette.border,
+  },
+  toggleActive: {
+    backgroundColor: '#10B981',
+  },
+  toggleKnob: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  toggleKnobActive: {
+    alignSelf: 'flex-end',
+  },
+  toggleLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: Palette.text,
+  },
+  linkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  linkButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.textMuted,
+  },
+  categoryList: {
+    maxHeight: 220,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.border,
+  },
+  categoryName: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: Palette.text,
   },
   pickerLabel: {
     fontSize: 11,
